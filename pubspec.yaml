@@ -1,0 +1,30 @@
+name: tetris_ble_app
+description: Tetris BLE Controller & History Viewer
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: '>=3.0.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+  mqtt_client: ^10.2.0  # 修正：應該與 flutter 同層級
+
+  # BLE
+  flutter_blue_plus: ^1.32.0
+
+  # HTTP
+  http: ^1.1.0
+
+  # 權限
+  permission_handler: ^11.0.1
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^3.0.0
+
+flutter:
+  uses-material-design: true

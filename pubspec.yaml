@@ -12,8 +12,18 @@ dependencies:
 
   mqtt_client: ^10.2.0  # 修正：應該與 flutter 同層級
 
+  image_picker: ^1.0.7  # ← 新增：相簿選擇
+
+  shared_preferences: ^2.2.2  # ← 新增：保存玩家資料
+
+  image: ^4.0.17  # 圖片壓縮
+
   # BLE
   flutter_blue_plus: ^1.32.0
+
+  flutter_image_compress: ^2.1.0  # ← 加這行
+
+  path_provider: ^2.1.1           # ← 加這行
 
   # HTTP
   http: ^1.1.0

@@ -17,7 +17,7 @@ class TetrisBleApp extends StatelessWidget {
         primarySwatch: Colors.blue,
         useMaterial3: true,
       ),
-      home: const BleConnectPage(), // 啟動頁：第 1 頁（藍牙連線）
+      home: const BleConnectPage(),
     );
   }
 }

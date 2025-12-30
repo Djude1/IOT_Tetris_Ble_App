@@ -1,153 +1,76 @@
-import 'package:flutter/material.dart';
-import '../services/mqtt_ranking_service.dart';
+import 'dart:async';
+import 'dart:convert';
+import 'package:mqtt_client/mqtt_client.dart';
+import 'package:mqtt_client/mqtt_server_client.dart';
 import '../models/ranking_model.dart';
 
-class HistoryPage extends StatefulWidget {
-  const HistoryPage({Key? key}) : super(key: key);
+/// MQTT 排行榜服務（訂閱 Tetris/Ranking）
+class MqttRankingService {
+  static final MqttRankingService _instance = MqttRankingService._internal();
+  factory MqttRankingService() => _instance;
+  MqttRankingService._internal();
 
-  @override
-  State<HistoryPage> createState() => _HistoryPageState();
-}
+  MqttServerClient? client;
+  final StreamController<List<RankingEntry>> _rankingController =
+  StreamController<List<RankingEntry>>.broadcast();
 
-class _HistoryPageState extends State<HistoryPage> {
-  final MqttRankingService _mqttService = MqttRankingService();
-  List<RankingEntry> _rankings = [];
-  bool _loading = true;
-  String _error = '';
+  Stream<List<RankingEntry>> get rankingStream => _rankingController.stream;
 
-  @override
-  void initState() {
-    super.initState();
-    _connectMqtt();
-  }
+  /// 連接到 MQTTGO.io 並訂閱 Tetris/Ranking
+  Future<bool> connect() async {
+    try {
+      client = MqttServerClient('MQTTGO.io', 'FlutterApp-${DateTime.now().millisecondsSinceEpoch}');
+      client!.port = 1883;
+      client!.keepAlivePeriod = 60;
+      client!.logging(on: false);
 
-  Future<void> _connectMqtt() async {
-    setState(() {
-      _loading = true;
-      _error = '';
-    });
+      final connMessage = MqttConnectMessage()
+          .withClientIdentifier('FlutterApp-${DateTime.now().millisecondsSinceEpoch}')
+          .startClean()
+          .withWillQos(MqttQos.atMostOnce);
 
-    bool success = await _mqttService.connect();
-    if (!success) {
-      setState(() {
-        _error = '無法連接 MQTT';
-        _loading = false;
-      });
-      return;
-    }
+      client!.connectionMessage = connMessage;
+      await client!.connect();
 
-    _mqttService.rankingStream.listen((rankings) {
-      if (mounted) {
-        setState(() {
-          _rankings = rankings;
-          _loading = false;
+      if (client!.connectionStatus!.state == MqttConnectionState.connected) {
+        print('[MQTT] 已連線到 MQTTGO.io');
+
+        // 訂閱 Tetris/Ranking
+        client!.subscribe('Tetris/Ranking', MqttQos.atLeastOnce);
+
+        // 監聽訊息
+        client!.updates!.listen((List<MqttReceivedMessage<MqttMessage>> messages) {
+          for (var msg in messages) {
+            final recMess = msg.payload as MqttPublishMessage;
+            final payload = MqttPublishPayload.bytesToStringAsString(recMess.payload.message);
+
+            try {
+              List<dynamic> list = json.decode(payload);
+              List<RankingEntry> rankings = list.map((e) => RankingEntry.fromJson(e)).toList();
+              _rankingController.add(rankings);
+            } catch (e) {
+              print('[MQTT] 解析排行榜失敗: $e');
+            }
+          }
         });
+
+        return true;
+      } else {
+        print('[MQTT] 連線失敗：${client!.connectionStatus}');
+        return false;
       }
-    });
+    } catch (e) {
+      print('[MQTT] 連線錯誤: $e');
+      return false;
+    }
   }
 
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Tetris BLE - 第 4 頁（歷年成績）'),
-        backgroundColor: Colors.deepPurpleAccent,
-      ),
-      body: _loading
-          ? const Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            CircularProgressIndicator(),
-            SizedBox(height: 16),
-            Text('正在連接 MQTT...', style: TextStyle(fontSize: 16)),
-          ],
-        ),
-      )
-          : _error.isNotEmpty
-          ? Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24.0),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              const Icon(Icons.error_outline, size: 64, color: Colors.red),
-              const SizedBox(height: 16),
-              Text(_error, textAlign: TextAlign.center),
-              const SizedBox(height: 16),
-              ElevatedButton(
-                onPressed: () {
-                  setState(() => _loading = true);
-                  _connectMqtt();
-                },
-                child: const Text('重試'),
-              ),
-            ],
-          ),
-        ),
-      )
-          : _rankings.isEmpty
-          ? const Center(child: Text('目前無排行資料', style: TextStyle(fontSize: 18)))
-          : Column(
-        children: [
-          const Padding(
-            padding: EdgeInsets.all(16.0),
-            child: Text(
-              '🏆 歷代前十名 🏆',
-              style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
-            ),
-          ),
-          Expanded(
-            child: ListView.builder(
-              itemCount: _rankings.length,
-              itemBuilder: (context, index) {
-                final entry = _rankings[index];
-                return Card(
-                  margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-                  child: ListTile(
-                    leading: CircleAvatar(
-                      backgroundColor: _getRankColor(entry.rank),
-                      child: Text(
-                        '${entry.rank}',
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ),
-                    title: Text(
-                      entry.player,
-                      style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
-                    ),
-                    subtitle: Text('時間：${entry.time}'),
-                    trailing: Text(
-                      '${entry.score} 分',
-                      style: const TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.bold,
-                        color: Colors.deepOrange,
-                      ),
-                    ),
-                  ),
-                );
-              },
-            ),
-          ),
-        ],
-      ),
-    );
+  /// 斷線
+  void disconnect() {
+    client?.disconnect();
   }
 
-  Color _getRankColor(int rank) {
-    if (rank == 1) return Colors.amber;
-    if (rank == 2) return Colors.grey;
-    if (rank == 3) return Colors.brown;
-    return Colors.blueGrey;
-  }
-
-  @override
   void dispose() {
-    _mqttService.disconnect();
-    super.dispose();
+    _rankingController.close();
   }
 }
